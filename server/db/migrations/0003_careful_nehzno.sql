@@ -1,0 +1,2 @@
+ALTER TABLE "legislators" ADD COLUMN "office_location" varchar(240);--> statement-breakpoint
+CREATE UNIQUE INDEX "legislators_official_profile_url_unique" ON "legislators" USING btree ("official_profile_url");
