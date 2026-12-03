@@ -1,12 +1,13 @@
 import "dotenv/config";
 import { randomBytes } from "node:crypto";
+import { isIP } from "node:net";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import express from "express";
 import session from "express-session";
 import connectPgSimple from "connect-pg-simple";
 import helmet from "helmet";
-import { rateLimit } from "express-rate-limit";
+import { ipKeyGenerator, rateLimit } from "express-rate-limit";
 import { ZodError } from "zod";
 import { pool } from "./db/index.js";
 import { ApiError, csrfProtection } from "./security.js";
@@ -86,6 +87,14 @@ app.get("/api/health", async (_request, response) => {
 app.use("/api", rateLimit({
   windowMs: 60_000,
   limit: 180,
+  keyGenerator: (request) => {
+    const netlifyClientIp = request.get("x-nf-client-connection-ip");
+    const clientIp = netlifyClientIp && isIP(netlifyClientIp) ? netlifyClientIp : request.ip;
+    if (!clientIp || !isIP(clientIp)) {
+      throw new Error("Unable to determine a valid client IP for API rate limiting.");
+    }
+    return ipKeyGenerator(clientIp);
+  },
   standardHeaders: "draft-8",
   legacyHeaders: false,
   message: { error: "rate_limited", message: "Too many requests. Please try again shortly." },
