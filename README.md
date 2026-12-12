@@ -20,26 +20,49 @@ It provides a shared space where people can:
 
 - Submit ideas, proposals and recommendations on issues affecting Kenya.
 - Discover and support ideas submitted by other citizens.
+- Save incomplete proposal drafts privately and return to finish them later.
+- Bookmark published ideas in a private saved list.
 - Discuss proposals and contribute evidence or suggestions.
 - Follow the progress of ideas that attract legislative attention.
+- Find public consultations and hearings listed from verified official notices, and follow them for in-app updates.
 - See which legislators have publicly engaged with proposals.
 - Access available records relating to motions, bills and enacted laws.
 - Understand how Kenya's parliamentary and legislative processes work.
 
 The platform is intended to be non-partisan. It is about ideas, public participation, transparency and accountability, not promoting a political party or candidate.
 
+## Origin and inspiration
+
+Ideas to Parliament was inspired by a public suggestion shared on X (formerly Twitter) by [@kevvOH_](https://x.com/kevvOH_) on 2 December 2026. The post proposed a platform at ideas-to-parliament.co.ke where Kenyans could submit ideas and follow which legislators translate them into parliamentary motions and, ultimately, laws. It highlighted the opportunity to connect citizens' ideas with the legislative process and make progress easier for the public to follow.
+
+Recognising the potential public value of the concept, **Samuel Muli, Founder of Litoh Technologies**, took the initiative to develop it into a structured civic technology project. The platform builds on the original suggestion with:
+
+- Structured citizen idea submissions.
+- Public discussion and community support.
+- A searchable directory of legislators.
+- Evidence-based tracking of parliamentary motions, Bills and enacted laws.
+- Verification of legislative developments through official records.
+- Civic education on Parliament and the legislative process.
+- Transparency and accountability mechanisms.
+
+The original public suggestion is acknowledged as the inspiration for the initiative. The platform's development, technical implementation, operational planning and proposed institutional engagement are being advanced under Litoh Technologies. This initiative develops the original concept into a practical platform intended to support informed citizen participation and legislative transparency in Kenya.
+
+## Developer
+
+Ideas to Parliament is being developed under **Litoh Technologies**. Learn more at [www.litohtechnologies.co.ke](https://www.litohtechnologies.co.ke).
+
 ## How it works
 
 The journey may look different for each proposal. Not every idea will become a motion or a law.
 
-1. **Submit an idea**  
-   A citizen describes a problem, proposes a solution and explains why it matters.
+1. **Draft or submit an idea**  
+   A citizen can save an incomplete proposal privately, then describe the problem, propose a solution and explain why it matters before submitting.
 
 2. **Review and publication**  
    The platform's moderation team reviews submissions for relevance, clarity, safety and compliance with its guidelines. Approved ideas can be published.
 
 3. **Public participation**  
-   Other citizens can support, discuss and suggest improvements to published ideas.
+   Other citizens can save, support, discuss and reply to comments on published ideas.
 
 4. **Legislative interest**  
    A legislator may publicly express interest in an idea or engage with its author or supporters. Any such connection should be supported by evidence.
@@ -103,6 +126,16 @@ Ideas to Parliament is intended for:
 - Anyone interested in understanding Kenya's legislative process.
 
 The platform does not replace official parliamentary channels. Formal petitions, public participation submissions and other official processes must still follow the requirements of the relevant institution.
+
+### Consultations and public hearings
+
+The public **Consultations** calendar lists future participation opportunities only after a staff member has verified the linked HTTPS source. Researchers can add and edit drafts, verification officers can verify the notice, and platform administrators can publish or cancel it. Editing a published event returns it to draft and clears its verification so changed dates or details must be reviewed again. Signed-in users with verified email addresses can follow an event and receive an in-app notification when it is published. The calendar is only as complete as the official notices staff have entered; always confirm dates and submission requirements with the linked institution.
+
+Citizens can save incomplete idea drafts privately, return to edit or delete them, and submit a completed draft for moderation. Published ideas can be bookmarked privately from the idea page and revisited on the citizen dashboard. Discussion replies are displayed in their parent threads.
+
+The public reports page includes county totals for published ideas. A county is shown only when it has at least five published ideas; the chart does not expose contributor-level data. It is an aggregate comparison, not an interactive map: vetted county boundary data is not currently included. User file attachments are also not enabled; do not upload documents or share private data in discussion text. A secure attachment feature requires a configured storage provider and appropriate malware and access controls.
+
+Route-specific page titles and descriptions are provided for public pages. `public/robots.txt` and `public/sitemap.xml` cover the static public routes; dynamic idea and consultation records are not automatically added to the sitemap.
 
 ## Transparency and verification
 
@@ -260,11 +293,17 @@ The project's licence and reuse terms should be specified in the repository's `L
    npm run dev
    ```
 
-   Open the Vite URL shown in the terminal (default `http://127.0.0.1:5173`). The Express API runs on port 4000 and is proxied by Vite.
+   Open `http://127.0.0.1:5174`. The Express API runs on port 4000 and is proxied by Vite. Vite uses a strict port so the app origin and OAuth callback remain aligned.
 
 ### Email and production build
 
-Registration requires email verification. Configure `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, and `EMAIL_FROM` to deliver verification and staff invitation emails. Super administrators can invite staff with a selected role from **Manage staff and accounts**; invitees set their own password using a single-use link. Development exposes the invitation link to the signed-in super administrator when SMTP is unavailable; production requires configured email delivery. The light/dark theme toggle is icon-only and remembers the choice in the browser.
+Registration requires email verification. Configure `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, and `EMAIL_FROM` to deliver verification, staff invitation, and password-reset emails. Password-reset links are single-use and expire after 30 minutes. Development exposes a reset link when SMTP is unavailable; production requires configured email delivery.
+
+Google sign-in is optional. Configure `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` for a Google OAuth web client. For local development, set `APP_ORIGIN=http://127.0.0.1:5174` and authorize `http://127.0.0.1:5174/api/auth/google/callback` in the Google OAuth client. For production, authorize the exact callback URL `https://your-public-host/api/auth/google/callback` or set `GOOGLE_REDIRECT_URI` to that exact URL, and set `APP_ORIGIN` to the public HTTPS origin. A Google identity must have a verified email; matching existing accounts are linked without changing their role, while new Google accounts are citizens and begin with county marked “Not provided.”
+
+Cloudflare Turnstile is required for password sign-in, registration, password-reset requests/resets, and staff-invitation acceptance in production. Set `TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET_KEY`; only the public site key is sent to the browser. Without these settings the server fails closed for those forms. Local development may run without Turnstile keys. Never place a provider secret in a `VITE_` variable or commit it to `.env.example`.
+
+Super administrators can invite staff with a selected role from **Manage staff and accounts**; invitees set their own password using a single-use link. Development exposes the invitation link to the signed-in super administrator when SMTP is unavailable; production requires configured email delivery. The light/dark theme toggle is icon-only and remembers the choice in the browser.
 
 ### Representative finder
 
@@ -272,7 +311,7 @@ The public **Find your leaders** page searches verified records by county, const
 
 ### Netlify deployment
 
-`netlify.toml` builds the Vite site and routes `/api/*` to the Express API function. Set `DATABASE_URL` and a strong `SESSION_SECRET` in Netlify's environment-variable settings before deploying; add email settings if public registration is enabled. Never upload `.env` or paste secrets into chat. This workspace is not connected to a Git repository, so use Netlify's CLI from this project directory or connect a repository you control.
+`netlify.toml` builds the Vite site and routes `/api/*` to the Express API function. Set `DATABASE_URL`, a strong `SESSION_SECRET`, and the public HTTPS `APP_ORIGIN` in Netlify's environment-variable settings before deploying. For Google sign-in, also set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` and register the exact API callback URL in Google Cloud. For production authentication forms, configure both Turnstile keys. Add SMTP settings to deliver verification, invitation, and password-reset emails. Never upload `.env` or paste secrets into chat. This workspace is not connected to a Git repository, so use Netlify's CLI from this project directory or connect a repository you control.
 
 The local Ollama URL `http://127.0.0.1:11434/v1` only works on the computer running the app. A Netlify function cannot reach Ollama on your private PC. For the hosted assistant, configure a securely reachable Ollama server; do not expose an unauthenticated Ollama port. Netlify's synchronous function time limit may also be shorter than local model inference.
 

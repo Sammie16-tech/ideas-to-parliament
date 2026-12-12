@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { and, count, desc, eq, gte, ilike, isNotNull, isNull, lt, notInArray, or, type SQLWrapper } from "drizzle-orm";
+import { and, count, desc, eq, gte, ilike, isNotNull, isNull, lt, notInArray, or, sql, type SQLWrapper } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "../db/index.js";
 import {
@@ -280,6 +280,17 @@ publicRouter.get("/reports/summary", async (request, response) => {
     byStatus: statusRows.map((row) => ({ status: row.status, count: Number(row.total) })),
     reportingPeriod: reportPeriod,
   });
+});
+
+publicRouter.get("/reports/county-participation", async (_request, response) => {
+  const rows = await getDb().select({
+    county: ideas.county,
+    count: count(),
+  }).from(ideas).where(and(
+    isNotNull(ideas.publishedAt),
+    notInArray(ideas.status, ["submitted", "under_review", "rejected", "withdrawn"]),
+  )).groupBy(ideas.county).having(sql`count(*) >= 5`).orderBy(desc(count())).limit(47);
+  response.json({ counties: rows.map((row) => ({ county: row.county, count: Number(row.count) })) });
 });
 
 publicRouter.get("/announcements", async (_request, response) => {

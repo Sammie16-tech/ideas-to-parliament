@@ -7,8 +7,10 @@ import {
   comments,
   contentReports,
   evidenceDocuments,
+  ideaBookmarks,
   ideaActionLinks,
   ideaCategory,
+  ideaDrafts,
   ideaStatus,
   ideas,
   ideaSupporters,
@@ -49,6 +51,18 @@ const ideaInput = z.object({
   category: z.enum(ideaCategory.enumValues),
 });
 
+export const ideaDraftInputSchema = z.object({
+  title: z.string().trim().max(160).optional(),
+  problem: z.string().trim().max(5000).optional(),
+  solution: z.string().trim().max(5000).optional(),
+  whyItMatters: z.string().trim().max(3000).optional(),
+  expectedImpact: z.string().trim().max(3000).optional(),
+  department: z.string().trim().max(160).optional(),
+  institution: z.string().trim().max(80).optional(),
+  county: z.string().trim().max(80).optional(),
+  category: z.string().trim().max(80).optional(),
+}).strict().refine((content) => Object.values(content).some((value) => Boolean(value?.trim())), "Add some information before saving a draft.");
+
 const listQuery = z.object({
   q: z.string().trim().max(120).optional(),
   category: z.enum(ideaCategory.enumValues).optional(),
@@ -58,6 +72,50 @@ const listQuery = z.object({
   page: z.coerce.number().int().min(1).max(10_000).default(1),
   limit: z.coerce.number().int().min(1).max(50).default(20),
 });
+
+async function createIdeaSubmission(input: z.infer<typeof ideaInput>, authorId: string, draftId?: string) {
+  const db = getDb();
+  const tokens = input.title.toLowerCase().split(/[^a-z0-9]+/).filter((token) => token.length > 4).slice(0, 3);
+  const duplicateSuggestions = tokens.length
+    ? await db.select({ id: ideas.id, slug: ideas.slug, title: ideas.title, trackingCode: ideas.trackingCode })
+      .from(ideas).where(and(
+        publishedFilter,
+        or(...tokens.map((token) => ilike(ideas.title, `%${token}%`))),
+      )).limit(5)
+    : [];
+  const idSuffix = randomBytes(3).toString("hex");
+  const idea = await db.transaction(async (tx) => {
+    if (draftId) {
+      const [draft] = await tx.select({ id: ideaDrafts.id }).from(ideaDrafts)
+        .where(and(eq(ideaDrafts.id, draftId), eq(ideaDrafts.authorId, authorId)))
+        .for("update").limit(1);
+      if (!draft) throw new ApiError(404, "draft_not_found", "This draft is not available.");
+    }
+    const [created] = await tx.insert(ideas).values({
+      trackingCode: createTrackingCode(),
+      slug: makeSlug(input.title, idSuffix),
+      authorId,
+      title: input.title,
+      problem: input.problem,
+      solution: input.solution,
+      whyItMatters: input.whyItMatters,
+      expectedImpact: input.expectedImpact,
+      department: input.department || null,
+      institution: input.institution || null,
+      county: input.county,
+      category: input.category,
+      status: "submitted",
+      verification: "unverified",
+    }).returning();
+    if (draftId) await tx.delete(ideaDrafts).where(eq(ideaDrafts.id, draftId));
+    return created;
+  });
+  return {
+    idea,
+    message: "Your idea is queued for moderation and is not public yet.",
+    duplicateSuggestions,
+  };
+}
 
 ideasRouter.get("/", async (request, response) => {
   const filters = listQuery.parse(request.query);
@@ -172,6 +230,87 @@ ideasRouter.get("/tracking/:code", async (request, response) => {
   });
 });
 
+ideasRouter.get("/drafts", requireAuth, async (request, response) => {
+  const drafts = await getDb().select({
+    id: ideaDrafts.id,
+    content: ideaDrafts.content,
+    createdAt: ideaDrafts.createdAt,
+    updatedAt: ideaDrafts.updatedAt,
+  }).from(ideaDrafts).where(eq(ideaDrafts.authorId, request.user!.id))
+    .orderBy(desc(ideaDrafts.updatedAt)).limit(50);
+  response.json({ drafts });
+});
+
+ideasRouter.post("/drafts", requireAuth, async (request, response) => {
+  const parsed = ideaDraftInputSchema.parse(request.body);
+  const content: Record<string, string> = {};
+  for (const [key, value] of Object.entries(parsed)) {
+    if (value !== undefined) content[key] = value;
+  }
+  const [draft] = await getDb().insert(ideaDrafts).values({
+    authorId: request.user!.id,
+    content,
+  }).returning({ id: ideaDrafts.id, content: ideaDrafts.content, updatedAt: ideaDrafts.updatedAt });
+  response.status(201).json({ draft });
+});
+
+ideasRouter.patch("/drafts/:id", requireAuth, async (request, response) => {
+  const id = z.string().uuid().parse(getPathParam(request, "id"));
+  const parsed = ideaDraftInputSchema.parse(request.body);
+  const content: Record<string, string> = {};
+  for (const [key, value] of Object.entries(parsed)) {
+    if (value !== undefined) content[key] = value;
+  }
+  const [draft] = await getDb().update(ideaDrafts).set({ content, updatedAt: new Date() })
+    .where(and(eq(ideaDrafts.id, id), eq(ideaDrafts.authorId, request.user!.id)))
+    .returning({ id: ideaDrafts.id, content: ideaDrafts.content, updatedAt: ideaDrafts.updatedAt });
+  if (!draft) throw new ApiError(404, "draft_not_found", "This draft is not available.");
+  response.json({ draft });
+});
+
+ideasRouter.delete("/drafts/:id", requireAuth, async (request, response) => {
+  const id = z.string().uuid().parse(getPathParam(request, "id"));
+  const [deleted] = await getDb().delete(ideaDrafts).where(and(
+    eq(ideaDrafts.id, id),
+    eq(ideaDrafts.authorId, request.user!.id),
+  )).returning({ id: ideaDrafts.id });
+  if (!deleted) throw new ApiError(404, "draft_not_found", "This draft is not available.");
+  response.status(204).end();
+});
+
+ideasRouter.post("/drafts/:id/submit", requireAuth, async (request, response) => {
+  requireVerified(request);
+  const id = z.string().uuid().parse(getPathParam(request, "id"));
+  const input = ideaInput.parse(request.body);
+  const result = await createIdeaSubmission(input, request.user!.id, id);
+  response.status(201).json(result);
+});
+
+ideasRouter.get("/saved", requireAuth, async (request, response) => {
+  const rows = await getDb().select({
+    id: ideas.id,
+    trackingCode: ideas.trackingCode,
+    slug: ideas.slug,
+    title: ideas.title,
+    problem: ideas.problem,
+    solution: ideas.solution,
+    county: ideas.county,
+    category: ideas.category,
+    status: ideas.status,
+    createdAt: ideas.createdAt,
+    publishedAt: ideas.publishedAt,
+    supportCount: count(ideaSupporters.userId).mapWith(Number),
+    savedAt: ideaBookmarks.createdAt,
+  }).from(ideaBookmarks)
+    .innerJoin(ideas, eq(ideas.id, ideaBookmarks.ideaId))
+    .leftJoin(ideaSupporters, eq(ideaSupporters.ideaId, ideas.id))
+    .where(and(eq(ideaBookmarks.userId, request.user!.id), publishedFilter))
+    .groupBy(ideas.id, ideaBookmarks.createdAt)
+    .orderBy(desc(ideaBookmarks.createdAt))
+    .limit(100);
+  response.json({ ideas: rows });
+});
+
 ideasRouter.get("/:slug", async (request, response) => {
   const idea = await findIdea(getPathParam(request, "slug"));
   if (!idea || !idea.publishedAt) {
@@ -210,43 +349,38 @@ ideasRouter.get("/:slug", async (request, response) => {
     verifiedAt: legislativeMilestones.verifiedAt,
   }).from(legislativeMilestones).where(eq(legislativeMilestones.ideaId, idea.id))
     .orderBy(legislativeMilestones.occurredAt, legislativeMilestones.createdAt);
-  response.json({ idea, supportCount: Number(support.total), legislativeConnections: linkedActions, milestones });
+  const userId = request.session?.userId;
+  const [bookmark] = userId
+    ? await getDb().select({ userId: ideaBookmarks.userId }).from(ideaBookmarks)
+      .where(and(eq(ideaBookmarks.ideaId, idea.id), eq(ideaBookmarks.userId, userId))).limit(1)
+    : [];
+  response.json({ idea, supportCount: Number(support.total), legislativeConnections: linkedActions, milestones, saved: Boolean(bookmark) });
+});
+
+ideasRouter.post("/:id/save", requireAuth, async (request, response) => {
+  const idea = await findIdea(getPathParam(request, "id"));
+  if (!idea || !idea.publishedAt) throw new ApiError(404, "idea_not_found", "Only published ideas can be saved.");
+  await getDb().insert(ideaBookmarks).values({
+    ideaId: idea.id,
+    userId: request.user!.id,
+  }).onConflictDoNothing();
+  response.json({ saved: true });
+});
+
+ideasRouter.delete("/:id/save", requireAuth, async (request, response) => {
+  const idea = await findIdea(getPathParam(request, "id"));
+  if (!idea || !idea.publishedAt) throw new ApiError(404, "idea_not_found", "Idea not found.");
+  await getDb().delete(ideaBookmarks).where(and(
+    eq(ideaBookmarks.ideaId, idea.id),
+    eq(ideaBookmarks.userId, request.user!.id),
+  ));
+  response.json({ saved: false });
 });
 
 ideasRouter.post("/", requireAuth, async (request, response) => {
   requireVerified(request);
   const input = ideaInput.parse(request.body);
-  const db = getDb();
-  const tokens = input.title.toLowerCase().split(/[^a-z0-9]+/).filter((token) => token.length > 4).slice(0, 3);
-  const duplicateCandidates = tokens.length
-    ? await db.select({ id: ideas.id, slug: ideas.slug, title: ideas.title, trackingCode: ideas.trackingCode })
-      .from(ideas).where(and(
-        publishedFilter,
-        or(...tokens.map((token) => ilike(ideas.title, `%${token}%`))),
-      )).limit(5)
-    : [];
-  const idSuffix = randomBytes(3).toString("hex");
-  const [idea] = await db.insert(ideas).values({
-    trackingCode: createTrackingCode(),
-    slug: makeSlug(input.title, idSuffix),
-    authorId: request.user!.id,
-    title: input.title,
-    problem: input.problem,
-    solution: input.solution,
-    whyItMatters: input.whyItMatters,
-    expectedImpact: input.expectedImpact,
-    department: input.department || null,
-    institution: input.institution || null,
-    county: input.county,
-    category: input.category,
-    status: "submitted",
-    verification: "unverified",
-  }).returning();
-  response.status(201).json({
-    idea,
-    message: "Your idea is queued for moderation and is not public yet.",
-    duplicateSuggestions: duplicateCandidates,
-  });
+  response.status(201).json(await createIdeaSubmission(input, request.user!.id));
 });
 
 ideasRouter.post("/:id/support", requireAuth, async (request, response) => {

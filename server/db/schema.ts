@@ -73,6 +73,7 @@ export const actionType = pgEnum("action_type", [
   "other",
 ]);
 export const verificationStatus = pgEnum("verification_status", ["unverified", "pending", "verified", "rejected"]);
+export const consultationStatus = pgEnum("consultation_status", ["draft", "published", "cancelled", "completed"]);
 export const legalSourceType = pgEnum("legal_source_type", ["constitution", "statute", "parliamentary_record", "official_guidance"]);
 export const milestoneStage = pgEnum("milestone_stage", [
   "citizen_idea_submitted",
@@ -107,6 +108,7 @@ export const relationshipType = pgEnum("relationship_type", [
 export const users = pgTable("users", {
   id: uuid("id").defaultRandom().primaryKey(),
   email: varchar("email", { length: 320 }).notNull().unique(),
+  googleSubject: varchar("google_subject", { length: 255 }),
   passwordHash: text("password_hash").notNull(),
   fullName: varchar("full_name", { length: 160 }).notNull(),
   publicName: varchar("public_name", { length: 100 }),
@@ -117,7 +119,9 @@ export const users = pgTable("users", {
   emailVerifiedAt: timestamp("email_verified_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
-});
+}, (table) => [
+  uniqueIndex("users_google_subject_unique").on(table.googleSubject),
+]);
 
 export const emailVerificationTokens = pgTable("email_verification_tokens", {
   id: uuid("id").defaultRandom().primaryKey(),
@@ -127,6 +131,18 @@ export const emailVerificationTokens = pgTable("email_verification_tokens", {
   usedAt: timestamp("used_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 }, (table) => [index("verification_tokens_user_idx").on(table.userId)]);
+
+export const passwordResetTokens = pgTable("password_reset_tokens", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  tokenHash: varchar("token_hash", { length: 64 }).notNull().unique(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  usedAt: timestamp("used_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [
+  index("password_reset_tokens_user_idx").on(table.userId),
+  index("password_reset_tokens_expiry_idx").on(table.expiresAt),
+]);
 
 export const staffInvitations = pgTable("staff_invitations", {
   id: uuid("id").defaultRandom().primaryKey(),
@@ -165,6 +181,16 @@ export const ideas = pgTable("ideas", {
   index("ideas_author_idx").on(table.authorId),
 ]);
 
+export const ideaDrafts = pgTable("idea_drafts", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  authorId: uuid("author_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  content: jsonb("content").$type<Record<string, string>>().notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [
+  index("idea_drafts_author_updated_idx").on(table.authorId, table.updatedAt),
+]);
+
 export const ideaSupporters = pgTable("idea_supporters", {
   ideaId: uuid("idea_id").notNull().references(() => ideas.id, { onDelete: "cascade" }),
   userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
@@ -172,6 +198,15 @@ export const ideaSupporters = pgTable("idea_supporters", {
 }, (table) => [
   primaryKey({ columns: [table.ideaId, table.userId] }),
   index("idea_supporters_user_idx").on(table.userId),
+]);
+
+export const ideaBookmarks = pgTable("idea_bookmarks", {
+  ideaId: uuid("idea_id").notNull().references(() => ideas.id, { onDelete: "cascade" }),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [
+  primaryKey({ columns: [table.ideaId, table.userId] }),
+  index("idea_bookmarks_user_idx").on(table.userId),
 ]);
 
 export const comments = pgTable("comments", {
@@ -396,6 +431,40 @@ export const announcements = pgTable("announcements", {
   publishedAt: timestamp("published_at", { withTimezone: true }),
   authorId: uuid("author_id").notNull().references(() => users.id, { onDelete: "restrict" }),
 });
+
+export const consultations = pgTable("consultations", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  title: varchar("title", { length: 180 }).notNull(),
+  summary: varchar("summary", { length: 500 }).notNull(),
+  description: text("description").notNull(),
+  organizer: varchar("organizer", { length: 180 }).notNull(),
+  county: varchar("county", { length: 80 }),
+  location: varchar("location", { length: 240 }),
+  onlineUrl: text("online_url"),
+  sourceUrl: text("source_url").notNull(),
+  startsAt: timestamp("starts_at", { withTimezone: true }).notNull(),
+  deadlineAt: timestamp("deadline_at", { withTimezone: true }),
+  status: consultationStatus("status").notNull().default("draft"),
+  verification: verificationStatus("verification").notNull().default("pending"),
+  createdBy: uuid("created_by").notNull().references(() => users.id, { onDelete: "restrict" }),
+  verifiedBy: uuid("verified_by").references(() => users.id, { onDelete: "set null" }),
+  verifiedAt: timestamp("verified_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [
+  index("consultations_status_start_idx").on(table.status, table.startsAt),
+  index("consultations_county_start_idx").on(table.county, table.startsAt),
+  index("consultations_verification_idx").on(table.verification),
+]);
+
+export const consultationSubscriptions = pgTable("consultation_subscriptions", {
+  consultationId: uuid("consultation_id").notNull().references(() => consultations.id, { onDelete: "cascade" }),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [
+  primaryKey({ columns: [table.consultationId, table.userId] }),
+  index("consultation_subscriptions_user_idx").on(table.userId),
+]);
 
 export const contactMessages = pgTable("contact_messages", {
   id: uuid("id").defaultRandom().primaryKey(),

@@ -66,6 +66,7 @@ export interface LegislativeAction {
 export interface IdeaDetails {
   idea: Idea;
   supportCount: number;
+  saved?: boolean;
   legislativeConnections: Array<{
     actionId?: string;
     action?: LegislativeAction;
@@ -104,6 +105,25 @@ export interface Legislator {
   photoUrl: string | null;
   officialProfileUrl: string | null;
   contactUrl: string | null;
+}
+
+export interface Consultation {
+  id: string;
+  title: string;
+  summary: string;
+  description?: string;
+  organizer: string;
+  county: string | null;
+  location: string | null;
+  onlineUrl: string | null;
+  sourceUrl: string;
+  startsAt: string;
+  deadlineAt: string | null;
+  status?: string;
+  verification?: string;
+  verifiedAt?: string | null;
+  subscriberCount?: number;
+  createdAt?: string;
 }
 
 export interface ReportSummary {

@@ -32,6 +32,24 @@ export async function sendVerificationEmail(to: string, verificationUrl: string)
   return null;
 }
 
+export async function sendPasswordResetEmail(to: string, resetUrl: string) {
+  const transporter = getTransporter();
+  if (!transporter) {
+    if (process.env.NODE_ENV === "production") {
+      throw new Error("SMTP settings are required to send password reset email.");
+    }
+    return resetUrl;
+  }
+  await transporter.sendMail({
+    from: process.env.EMAIL_FROM ?? "Ideas to Parliament <no-reply@ideas-to-parliament.co.ke>",
+    to,
+    subject: "Reset your Ideas to Parliament password",
+    text: `Use this one-time link to reset your password: ${resetUrl}\n\nThis link expires in 30 minutes. If you did not request a reset, ignore this email.`,
+    html: `<p>Use this one-time link to reset your password.</p><p><a href="${resetUrl}">Reset password</a></p><p>This link expires in 30 minutes. If you did not request a reset, ignore this email.</p>`,
+  });
+  return null;
+}
+
 export async function sendStaffInvitationEmail(to: string, invitationUrl: string) {
   const transporter = getTransporter();
   if (!transporter) {

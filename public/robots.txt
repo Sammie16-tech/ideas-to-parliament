@@ -1,0 +1,9 @@
+User-agent: *
+Allow: /
+Disallow: /admin/
+Disallow: /account/
+Disallow: /ideas/new
+Disallow: /signin
+Disallow: /register
+
+Sitemap: https://ideas-to-parliament.co.ke/sitemap.xml

@@ -21,6 +21,8 @@ declare module "express-session" {
   interface SessionData {
     userId?: string;
     csrfToken?: string;
+    googleAuthState?: string;
+    googleAuthNext?: string;
   }
 }
 

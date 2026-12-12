@@ -4,6 +4,7 @@ import { rateLimit } from "express-rate-limit";
 import { z } from "zod";
 import { getDb } from "../db/index.js";
 import { ideas, legalSourceChunks, legalSources } from "../db/schema.js";
+import { getClientRateLimitKey } from "../rate-limit.js";
 import { ApiError, getPathParam } from "../security.js";
 
 export const assistantRouter = Router();
@@ -11,6 +12,7 @@ export const assistantRouter = Router();
 const requestLimiter = rateLimit({
   windowMs: 60_000,
   limit: 8,
+  keyGenerator: getClientRateLimitKey,
   standardHeaders: "draft-8",
   legacyHeaders: false,
   message: { error: "assistant_rate_limited", message: "Too many assistant requests. Please wait a minute and try again." },

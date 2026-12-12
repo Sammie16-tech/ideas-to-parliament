@@ -7,6 +7,8 @@ import { getDb } from "../db/index.js";
 import {
   comments,
   emailVerificationTokens,
+  ideaBookmarks,
+  ideaDrafts,
   ideaSupporters,
   ideas,
   notificationPreferences,
@@ -60,11 +62,14 @@ accountRouter.get("/dashboard", async (request, response) => {
 
 accountRouter.get("/export", async (request, response) => {
   const userId = request.user!.id;
-  const [submittedIdeas, userComments, supportedIdeas] = await Promise.all([
+  const [submittedIdeas, userComments, supportedIdeas, savedIdeas, drafts] = await Promise.all([
     getDb().select().from(ideas).where(eq(ideas.authorId, userId)).orderBy(desc(ideas.createdAt)),
     getDb().select().from(comments).where(eq(comments.authorId, userId)).orderBy(desc(comments.createdAt)),
     getDb().select({ ideaId: ideaSupporters.ideaId, createdAt: ideaSupporters.createdAt })
       .from(ideaSupporters).where(eq(ideaSupporters.userId, userId)),
+    getDb().select({ ideaId: ideaBookmarks.ideaId, createdAt: ideaBookmarks.createdAt })
+      .from(ideaBookmarks).where(eq(ideaBookmarks.userId, userId)),
+    getDb().select().from(ideaDrafts).where(eq(ideaDrafts.authorId, userId)).orderBy(desc(ideaDrafts.updatedAt)),
   ]);
   response.json({
     exportedAt: new Date().toISOString(),
@@ -72,6 +77,8 @@ accountRouter.get("/export", async (request, response) => {
     submittedIdeas,
     comments: userComments,
     supportedIdeas,
+    savedIdeas,
+    drafts,
   });
 });
 

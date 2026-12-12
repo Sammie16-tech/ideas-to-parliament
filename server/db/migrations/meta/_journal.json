@@ -36,6 +36,34 @@
       "when": 1796295420249,
       "tag": "0004_calm_radioactive_man",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796304495898,
+      "tag": "0005_true_elektra",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796304889694,
+      "tag": "0006_sharp_dark_phoenix",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1796305405059,
+      "tag": "0007_friendly_dust",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1796306934381,
+      "tag": "0008_thin_wiccan",
+      "breakpoints": true
     }
   ]
 }
